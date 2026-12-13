@@ -175,6 +175,11 @@ def fetch_usage_data(timeout_seconds: int = 30) -> dict[str, Any]:
     """Führt `agy usage --json` ohne Konsolenfenster aus und gibt das JSON zurück."""
     agy_exe = resolve_agy_executable()
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    startupinfo = None
+    if hasattr(subprocess, "STARTUPINFO"):
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 0)
+        startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
     try:
         proc = subprocess.run(
             [agy_exe, "usage", "--json"],
@@ -184,6 +189,7 @@ def fetch_usage_data(timeout_seconds: int = 30) -> dict[str, Any]:
             errors="replace",
             timeout=timeout_seconds,
             creationflags=creationflags,
+            startupinfo=startupinfo,
         )
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(
@@ -663,6 +669,7 @@ class UsagePopup:
         if self.window is not None:
             try:
                 if self.window.winfo_exists():
+                    self.window.attributes("-alpha", 0.0)
                     self.window.withdraw()
             except tk.TclError:
                 pass
@@ -691,6 +698,7 @@ class UsagePopup:
 
         win = tk.Toplevel(self.root)
         win.withdraw()
+        win.attributes("-alpha", 0.0)
         win.overrideredirect(True)
         win.attributes("-topmost", True)
         win.configure(bg=BORDER_OUTER)
@@ -1054,6 +1062,8 @@ class UsagePopup:
         self.window.geometry(f"{req_w}x{req_h}+{x}+{y}")
         self._opened_at = time.monotonic()
         self.window.deiconify()
+        self.window.update_idletasks()
+        self.window.attributes("-alpha", 1.0)
         self.window.lift()
         self._force_foreground()
         self.window.focus_force()
@@ -1081,6 +1091,7 @@ class AgyTrayApp:
         self.root.title(APP_TITLE)
 
         self.popup = UsagePopup(self.root, on_refresh_click=self.request_refresh)
+        self.popup._ensure_window()
 
         menu = pystray.Menu(
             pystray.MenuItem(

@@ -42,6 +42,12 @@
 
 *The popup UI, tooltips and error messages are currently in German; this documentation is in English.*
 
+<p align="center">
+  <img src="./assets/screenshot-popup.png" alt="agy-usage-tray dark-mode usage popup on Windows 11" width="380">
+  <br>
+  <sub>Live Windows 11 dark-mode popup showing 5-hour and weekly limits with local reset countdowns.</sub>
+</p>
+
 ## Contents
 
 - [Quick Start](#quick-start)
@@ -130,7 +136,7 @@ To start `agy-usage-tray` automatically when you sign in to Windows:
 | [`agy_tray.pyw`](agy_tray.pyw) | Complete system tray app, `agy usage --json` runner/parser, and frameless Windows 11 dark-mode popup |
 | [`agy_icon.png`](agy_icon.png) | Tray and popup header icon |
 | [`requirements.txt`](requirements.txt) | Python dependencies (`pystray`, `Pillow`) |
-| [`assets/`](assets/) | Dark-mode SVG banner and badges for this README |
+| [`assets/`](assets/) | Dark-mode SVG banner, badges, and popup screenshot for this README |
 
 ## About
 

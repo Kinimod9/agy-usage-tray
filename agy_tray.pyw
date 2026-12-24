@@ -6,10 +6,12 @@ Führt `agy usage --json` ausschließlich auf ausdrücklichen Nutzerwunsch aus
 
 from __future__ import annotations
 
+import argparse
 import ctypes
 from ctypes import wintypes
 from datetime import datetime
 import json
+import locale
 from pathlib import Path
 import queue
 import shutil
@@ -59,10 +61,132 @@ COLOR_DISABLED = "#4B505A"
 COLOR_ERROR = "#EF4444"
 
 WINDOW_SORT_ORDER = {"5h": 0, "weekly": 1}
-WINDOW_LABELS = {
-    "5h": "5-Stunden-Limit",
-    "weekly": "Wochenlimit",
+
+SUPPORTED_LANGS = ("en", "de")
+_ACTIVE_LANG: str = "en"
+
+STRINGS: dict[str, dict[str, Any]] = {
+    "en": {
+        "window_labels": {
+            "5h": "5-Hour Limit",
+            "weekly": "Weekly Limit",
+        },
+        "err_agy_not_found": "Executable 'agy' was not found in PATH or at {fallback}.",
+        "err_timeout": "`agy usage --json` did not respond after {timeout} seconds.",
+        "err_start_agy": "Failed to start `agy`: {exc}",
+        "err_exit_code": "exit code {code}",
+        "err_cmd_failed": "`agy usage --json` failed: {detail}",
+        "err_no_output": "`agy usage --json` returned no output.",
+        "err_invalid_json": "Invalid JSON output from `agy`: {exc}",
+        "err_unexpected_format": "Unexpected response format from `agy usage --json`.",
+        "err_status_unknown": "UNKNOWN",
+        "err_bad_status": "`agy usage --json` reported status '{status}'.",
+        "err_no_groups": "No model groups found in the JSON response.",
+        "unknown_group": "Unknown Group",
+        "reset_disabled": "Disabled (weekly limit exhausted)",
+        "reset_unused": "Unused (no active reset)",
+        "reset_today": "Reset: today, {time}",
+        "reset_tomorrow": "Reset: tomorrow, {time}",
+        "reset_date": "Reset: {date}, {time}",
+        "reset_in": "{base} (in {duration})",
+        "tooltip_initial": "Antigravity Usage — Click to check",
+        "tooltip_updated": "Antigravity Usage (5h min: {pct})\nUpdated: {stamp}",
+        "no_limit_data": "No limit data available.",
+        "loading_limits": "Loading limits...",
+        "footer_refreshing": "Updated: {stamp} · refreshing...",
+        "footer_loading": "Updated: loading...",
+        "footer_ready": "Updated: {stamp}",
+        "error_title": "Query failed",
+        "inactive": "Inactive",
+        "menu_show_refresh": "Show / refresh limits",
+        "menu_quit": "Quit",
+        "notify_low_limit": "Lowest active limit at {pct}%.",
+    },
+    "de": {
+        "window_labels": {
+            "5h": "5-Stunden-Limit",
+            "weekly": "Wochenlimit",
+        },
+        "err_agy_not_found": (
+            "Die ausführbare Datei 'agy' wurde nicht im PATH oder unter "
+            "{fallback} gefunden."
+        ),
+        "err_timeout": "`agy usage --json` hat nach {timeout} Sekunden nicht geantwortet.",
+        "err_start_agy": "Fehler beim Starten von `agy`: {exc}",
+        "err_exit_code": "Exit-Code {code}",
+        "err_cmd_failed": "`agy usage --json` fehlgeschlagen: {detail}",
+        "err_no_output": "`agy usage --json` hat keine Ausgabe geliefert.",
+        "err_invalid_json": "Ungültige JSON-Ausgabe von `agy`: {exc}",
+        "err_unexpected_format": "Unerwartetes Antwortformat von `agy usage --json`.",
+        "err_status_unknown": "UNBEKANNT",
+        "err_bad_status": "`agy usage --json` meldete Status '{status}'.",
+        "err_no_groups": "Keine Modellgruppen in der JSON-Antwort gefunden.",
+        "unknown_group": "Unbekannte Gruppe",
+        "reset_disabled": "Deaktiviert (Wochenlimit erschöpft)",
+        "reset_unused": "Noch ungenutzt (kein aktiver Reset)",
+        "reset_today": "Reset: heute, {time}",
+        "reset_tomorrow": "Reset: morgen, {time}",
+        "reset_date": "Reset: {date}, {time}",
+        "reset_in": "{base} (in {duration})",
+        "tooltip_initial": "Antigravity Usage — Klick zum Abfragen",
+        "tooltip_updated": "Antigravity Usage (5h Min: {pct})\nAktualisiert: {stamp}",
+        "no_limit_data": "Keine Limit-Daten vorhanden.",
+        "loading_limits": "Lade Limits...",
+        "footer_refreshing": "Stand: {stamp} · aktualisiere...",
+        "footer_loading": "Stand: Abfrage läuft...",
+        "footer_ready": "Stand: {stamp}",
+        "error_title": "Abfrage fehlgeschlagen",
+        "inactive": "Inaktiv",
+        "menu_show_refresh": "Limits anzeigen / aktualisieren",
+        "menu_quit": "Beenden",
+        "notify_low_limit": "Niedrigstes aktives Limit bei {pct}%.",
+    },
 }
+
+
+def detect_system_language() -> str:
+    """Erkennt die Windows-Systemsprache ('de' bei deutschem Locale, sonst 'en')."""
+    try:
+        buf = ctypes.create_unicode_buffer(85)
+        if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, len(buf)):
+            if buf.value.lower().startswith("de"):
+                return "de"
+            return "en"
+    except Exception:
+        pass
+    try:
+        lang_code = (locale.getlocale()[0] or "").lower()
+        if lang_code.startswith("de"):
+            return "de"
+    except Exception:
+        pass
+    return "en"
+
+
+def normalize_language(lang: str | None) -> str:
+    """Normalisiert einen Sprachcode auf 'en' oder 'de'."""
+    if lang:
+        cleaned = lang.strip().lower()
+        if cleaned in SUPPORTED_LANGS:
+            return cleaned
+        if cleaned.startswith("de"):
+            return "de"
+        return "en"
+    return _ACTIVE_LANG
+
+
+def set_language(lang: str | None) -> str:
+    """Setzt die aktive UI-Sprache (auto-detect bei None) und gibt sie zurück."""
+    global _ACTIVE_LANG
+    resolved = normalize_language(lang) if lang is not None else detect_system_language()
+    _ACTIVE_LANG = resolved
+    return resolved
+
+
+def _t(key: str, lang: str | None = None, **kwargs: Any) -> str:
+    active = normalize_language(lang)
+    template = str(STRINGS[active][key])
+    return template.format(**kwargs) if kwargs else template
 
 SPI_GETWORKAREA = 0x0030
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
@@ -152,7 +276,7 @@ def get_cursor_pos() -> tuple[int, int] | None:
 _AGY_EXE_CACHE: str | None = None
 
 
-def resolve_agy_executable() -> str:
+def resolve_agy_executable(lang: str | None = None) -> str:
     """Sucht den Pfad zu `agy.exe` (mit In-Memory-Cache)."""
     global _AGY_EXE_CACHE
     if _AGY_EXE_CACHE and Path(_AGY_EXE_CACHE).is_file():
@@ -165,15 +289,15 @@ def resolve_agy_executable() -> str:
     if fallback.is_file():
         _AGY_EXE_CACHE = str(fallback)
         return _AGY_EXE_CACHE
-    raise FileNotFoundError(
-        "Die ausführbare Datei 'agy' wurde nicht im PATH oder unter "
-        f"{fallback} gefunden."
-    )
+    raise FileNotFoundError(_t("err_agy_not_found", lang, fallback=fallback))
 
 
-def fetch_usage_data(timeout_seconds: int = 30) -> dict[str, Any]:
+def fetch_usage_data(
+    timeout_seconds: int = 30,
+    lang: str | None = None,
+) -> dict[str, Any]:
     """Führt `agy usage --json` ohne Konsolenfenster aus und gibt das JSON zurück."""
-    agy_exe = resolve_agy_executable()
+    agy_exe = resolve_agy_executable(lang=lang)
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     startupinfo = None
     if hasattr(subprocess, "STARTUPINFO"):
@@ -192,37 +316,39 @@ def fetch_usage_data(timeout_seconds: int = 30) -> dict[str, Any]:
             startupinfo=startupinfo,
         )
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(
-            f"`agy usage --json` hat nach {timeout_seconds} Sekunden nicht geantwortet."
-        ) from exc
+        raise RuntimeError(_t("err_timeout", lang, timeout=timeout_seconds)) from exc
     except OSError as exc:
-        raise RuntimeError(f"Fehler beim Starten von `agy`: {exc}") from exc
+        raise RuntimeError(_t("err_start_agy", lang, exc=exc)) from exc
 
     stdout = (proc.stdout or "").strip()
     stderr = (proc.stderr or "").strip()
     if proc.returncode != 0:
-        detail = stderr or stdout or f"Exit-Code {proc.returncode}"
-        raise RuntimeError(f"`agy usage --json` fehlgeschlagen: {detail}")
+        detail = stderr or stdout or _t("err_exit_code", lang, code=proc.returncode)
+        raise RuntimeError(_t("err_cmd_failed", lang, detail=detail))
 
     if not stdout:
-        raise RuntimeError("`agy usage --json` hat keine Ausgabe geliefert.")
+        raise RuntimeError(_t("err_no_output", lang))
 
     try:
         payload = json.loads(stdout)
     except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Ungültige JSON-Ausgabe von `agy`: {exc}") from exc
+        raise RuntimeError(_t("err_invalid_json", lang, exc=exc)) from exc
 
     if not isinstance(payload, dict):
-        raise RuntimeError("Unerwartetes Antwortformat von `agy usage --json`.")
+        raise RuntimeError(_t("err_unexpected_format", lang))
 
     status = payload.get("status")
     groups = payload.get("command", {}).get("data", {}).get("groups")
     if status != "SUCCESS" and not isinstance(groups, list):
         raise RuntimeError(
-            f"`agy usage --json` meldete Status '{status or 'UNBEKANNT'}'."
+            _t(
+                "err_bad_status",
+                lang,
+                status=status or _t("err_status_unknown", lang),
+            )
         )
     if not isinstance(groups, list):
-        raise RuntimeError("Keine Modellgruppen in der JSON-Antwort gefunden.")
+        raise RuntimeError(_t("err_no_groups", lang))
 
     return payload
 
@@ -237,8 +363,13 @@ def _parse_percent(value: Any) -> int | None:
     return max(0, min(100, int(round(numeric * 100))))
 
 
-def parse_usage_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def parse_usage_payload(
+    payload: dict[str, Any],
+    lang: str | None = None,
+) -> list[dict[str, Any]]:
     """Extrahiert Modellgruppen mit sortierten Limit-Buckets aus dem JSON-Payload."""
+    active_lang = normalize_language(lang)
+    window_labels: dict[str, str] = STRINGS[active_lang]["window_labels"]
     raw_groups = payload.get("command", {}).get("data", {}).get("groups", [])
     if not isinstance(raw_groups, list):
         return []
@@ -247,7 +378,7 @@ def parse_usage_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     for raw_group in raw_groups:
         if not isinstance(raw_group, dict):
             continue
-        name = str(raw_group.get("name") or "Unbekannte Gruppe").strip()
+        name = str(raw_group.get("name") or _t("unknown_group", active_lang)).strip()
         desc = str(raw_group.get("description") or "").strip()
         if desc.startswith("Models within this group: "):
             desc = desc[len("Models within this group: ") :].strip()
@@ -262,7 +393,7 @@ def parse_usage_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             percent = _parse_percent(raw_bucket.get("remaining_fraction"))
             reset_raw = raw_bucket.get("reset_time")
             reset_time = str(reset_raw).strip() if reset_raw is not None else ""
-            label = WINDOW_LABELS.get(
+            label = window_labels.get(
                 window, str(raw_bucket.get("name") or window or "Limit").strip()
             )
             buckets.append(
@@ -313,29 +444,38 @@ def compute_min_5h_percent(groups: list[dict[str, Any]]) -> int | None:
     return None
 
 
-def _format_duration_short(total_seconds: int) -> str:
+def _format_duration_short(total_seconds: int, lang: str | None = None) -> str:
+    active_lang = normalize_language(lang)
     minutes_total = max(1, total_seconds // 60)
     days, rem_minutes = divmod(minutes_total, 24 * 60)
     hours, minutes = divmod(rem_minutes, 60)
+    if active_lang == "de":
+        if days > 0:
+            return f"{days} T. {hours} Std."
+        if hours > 0:
+            return f"{hours} Std. {minutes} Min."
+        return f"{minutes} Min."
     if days > 0:
-        return f"{days} T. {hours} Std."
+        return f"{days}d {hours}h"
     if hours > 0:
-        return f"{hours} Std. {minutes} Min."
-    return f"{minutes} Min."
+        return f"{hours}h {minutes}m"
+    return f"{minutes}m"
 
 
 def format_reset_time(
     iso_str: str | None,
     disabled: bool = False,
     now_local: datetime | None = None,
+    lang: str | None = None,
 ) -> str:
     """Formatiert die ISO-8601-UTC-Reset-Zeit als kompakte lokale Zeitangabe."""
+    active_lang = normalize_language(lang)
     if disabled:
-        return "Deaktiviert (Wochenlimit erschöpft)"
+        return _t("reset_disabled", active_lang)
 
     cleaned = (iso_str or "").strip()
     if not cleaned:
-        return "Noch ungenutzt (kein aktiver Reset)"
+        return _t("reset_unused", active_lang)
 
     try:
         normalized = cleaned[:-1] + "+00:00" if cleaned.endswith("Z") else cleaned
@@ -346,18 +486,28 @@ def format_reset_time(
 
     ref = now_local.astimezone() if now_local else datetime.now().astimezone()
     day_diff = (dt_local.date() - ref.date()).days
-    time_part = dt_local.strftime("%H:%M Uhr")
+    if active_lang == "de":
+        time_part = dt_local.strftime("%H:%M Uhr")
+        date_part = dt_local.strftime("%d.%m.%Y")
+    else:
+        time_part = dt_local.strftime("%H:%M")
+        date_part = dt_local.strftime("%Y-%m-%d")
 
     if day_diff == 0:
-        base = f"Reset: heute, {time_part}"
+        base = _t("reset_today", active_lang, time=time_part)
     elif day_diff == 1:
-        base = f"Reset: morgen, {time_part}"
+        base = _t("reset_tomorrow", active_lang, time=time_part)
     else:
-        base = f"Reset: {dt_local.strftime('%d.%m.%Y')}, {time_part}"
+        base = _t("reset_date", active_lang, date=date_part, time=time_part)
 
     remaining_seconds = int((dt_local - ref).total_seconds())
     if remaining_seconds > 0:
-        return f"{base} (in {_format_duration_short(remaining_seconds)})"
+        return _t(
+            "reset_in",
+            active_lang,
+            base=base,
+            duration=_format_duration_short(remaining_seconds, active_lang),
+        )
     return base
 
 
@@ -379,14 +529,17 @@ def color_for_percent(
 def format_tooltip(
     min_5h_percent: int | None,
     updated_at: datetime | None,
+    lang: str | None = None,
 ) -> str:
     """Erzeugt den Win32-kompatiblen Hover-Tooltip (max. 127 Zeichen)."""
+    active_lang = normalize_language(lang)
     if updated_at is None:
-        return "Antigravity Usage — Klick zum Abfragen"
+        return _t("tooltip_initial", active_lang)
 
     pct_text = f"{min_5h_percent}%" if min_5h_percent is not None else "--"
-    stamp = updated_at.strftime("%d.%m.%Y %H:%M:%S")
-    tooltip = f"Antigravity Usage (5h Min: {pct_text})\nAktualisiert: {stamp}"
+    stamp_fmt = "%d.%m.%Y %H:%M:%S" if active_lang == "de" else "%Y-%m-%d %H:%M:%S"
+    stamp = updated_at.strftime(stamp_fmt)
+    tooltip = _t("tooltip_updated", active_lang, pct=pct_text, stamp=stamp)
     return tooltip[:120]
 
 
@@ -521,9 +674,15 @@ class _HoverTooltip:
 class UsagePopup:
     """Kompaktes, rahmenloses Dark-Theme-Popup über der Windows-Taskleiste."""
 
-    def __init__(self, root: tk.Tk, on_refresh_click: Any) -> None:
+    def __init__(
+        self,
+        root: tk.Tk,
+        on_refresh_click: Any,
+        lang: str | None = None,
+    ) -> None:
         self.root = root
         self.on_refresh_click = on_refresh_click
+        self.lang = normalize_language(lang)
         self.font_family = _pick_ui_font(root)
         self.window: tk.Toplevel | None = None
         self.body_frame: tk.Frame | None = None
@@ -562,7 +721,7 @@ class UsagePopup:
             if not cached_groups:
                 tk.Label(
                     self.body_frame,
-                    text="Keine Limit-Daten vorhanden.",
+                    text=_t("no_limit_data", self.lang),
                     bg=BG_ROOT,
                     fg=TEXT_SECONDARY,
                     font=(self.font_family, 9),
@@ -574,12 +733,14 @@ class UsagePopup:
                     self._render_group_card(self.body_frame, group, bottom_pad)
             if self.footer_label is not None:
                 stamp = cached_at.strftime("%H:%M:%S") if cached_at else "--:--:--"
-                self.footer_label.config(text=f"Stand: {stamp} · aktualisiere...")
+                self.footer_label.config(
+                    text=_t("footer_refreshing", self.lang, stamp=stamp)
+                )
         else:
             self._clear_body()
             tk.Label(
                 self.body_frame,
-                text="Lade Limits...",
+                text=_t("loading_limits", self.lang),
                 bg=BG_ROOT,
                 fg=TEXT_SECONDARY,
                 font=(self.font_family, 9),
@@ -587,7 +748,7 @@ class UsagePopup:
                 pady=16,
             ).pack(fill="x")
             if self.footer_label is not None:
-                self.footer_label.config(text="Stand: Abfrage läuft...")
+                self.footer_label.config(text=_t("footer_loading", self.lang))
 
         self._set_refresh_enabled(False)
         self._reposition_and_focus()
@@ -611,7 +772,7 @@ class UsagePopup:
 
         tk.Label(
             card,
-            text="Abfrage fehlgeschlagen",
+            text=_t("error_title", self.lang),
             bg=BG_CARD,
             fg=COLOR_ERROR,
             font=(self.font_family, 9, "bold"),
@@ -642,7 +803,7 @@ class UsagePopup:
         if not groups:
             tk.Label(
                 self.body_frame,
-                text="Keine Limit-Daten vorhanden.",
+                text=_t("no_limit_data", self.lang),
                 bg=BG_ROOT,
                 fg=TEXT_SECONDARY,
                 font=(self.font_family, 9),
@@ -817,12 +978,10 @@ class UsagePopup:
 
     def _set_footer_ready(self, updated_at: datetime | None) -> None:
         if self.footer_label is not None:
-            if updated_at is not None:
-                self.footer_label.config(
-                    text=f"Stand: {updated_at.strftime('%H:%M:%S')}"
-                )
-            else:
-                self.footer_label.config(text="Stand: --:--:--")
+            stamp = updated_at.strftime("%H:%M:%S") if updated_at is not None else "--:--:--"
+            self.footer_label.config(
+                text=_t("footer_ready", self.lang, stamp=stamp)
+            )
         self._set_refresh_enabled(True)
 
     def _render_group_card(
@@ -888,7 +1047,7 @@ class UsagePopup:
         ).pack(side="left")
 
         if disabled:
-            pct_text = "Inaktiv"
+            pct_text = _t("inactive", self.lang)
         elif percent is None:
             pct_text = "--"
         else:
@@ -932,7 +1091,9 @@ class UsagePopup:
 
         canvas.bind("<Configure>", _on_bar_configure)
 
-        reset_text = format_reset_time(bucket.get("reset_time"), disabled=disabled)
+        reset_text = format_reset_time(
+            bucket.get("reset_time"), disabled=disabled, lang=self.lang
+        )
         tk.Label(
             parent,
             text=reset_text,
@@ -1076,8 +1237,13 @@ class UsagePopup:
 class AgyTrayApp:
     """Verbindet pystray-Tray-Icon und tkinter-UI thread-sicher über eine Queue."""
 
-    def __init__(self, smoke_test: bool = False) -> None:
+    def __init__(
+        self,
+        smoke_test: bool = False,
+        lang: str | None = None,
+    ) -> None:
         self.smoke_test = smoke_test
+        self.lang = set_language(lang)
         self.ui_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._lock = threading.Lock()
         self._is_loading = False
@@ -1090,21 +1256,25 @@ class AgyTrayApp:
         self.root.withdraw()
         self.root.title(APP_TITLE)
 
-        self.popup = UsagePopup(self.root, on_refresh_click=self.request_refresh)
+        self.popup = UsagePopup(
+            self.root,
+            on_refresh_click=self.request_refresh,
+            lang=self.lang,
+        )
         self.popup._ensure_window()
 
         menu = pystray.Menu(
             pystray.MenuItem(
-                "Limits anzeigen / aktualisieren",
+                _t("menu_show_refresh", self.lang),
                 self._on_tray_show_refresh,
                 default=True,
             ),
-            pystray.MenuItem("Beenden", self._on_tray_quit),
+            pystray.MenuItem(_t("menu_quit", self.lang), self._on_tray_quit),
         )
         self.icon = pystray.Icon(
             "agy_usage_tray",
             icon=create_tray_icon_image(None),
-            title=format_tooltip(None, None),
+            title=format_tooltip(None, None, lang=self.lang),
             menu=menu,
         )
 
@@ -1180,8 +1350,8 @@ class AgyTrayApp:
 
     def _fetch_worker(self, req_id: int) -> None:
         try:
-            payload = fetch_usage_data()
-            groups = parse_usage_payload(payload)
+            payload = fetch_usage_data(lang=self.lang)
+            groups = parse_usage_payload(payload, lang=self.lang)
             updated_at = datetime.now()
             self.ui_queue.put(("fetch_done", (req_id, groups, updated_at)))
         except Exception as exc:
@@ -1213,12 +1383,12 @@ class AgyTrayApp:
                     self._last_groups = groups
                     self._last_updated_at = updated_at
                     min_5h = compute_min_5h_percent(groups)
-                    self.icon.title = format_tooltip(min_5h, updated_at)
+                    self.icon.title = format_tooltip(min_5h, updated_at, lang=self.lang)
                     self.popup.show_usage(groups, updated_at)
                     if min_5h is not None and min_5h < 20:
                         try:
                             self.icon.notify(
-                                f"Niedrigstes aktives Limit bei {min_5h}%.",
+                                _t("notify_low_limit", self.lang, pct=min_5h),
                                 title=APP_TITLE,
                             )
                         except Exception:
@@ -1237,11 +1407,30 @@ class AgyTrayApp:
             self.root.after(delay_ms, self._poll_ui_queue)
 
 
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="agy_tray.pyw",
+        description="Windows 11 system tray app for `agy usage --json`.",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=SUPPORTED_LANGS,
+        type=str.lower,
+        default=None,
+        help="UI language ('en' or 'de'). Defaults to system language.",
+    )
+    parser.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="Initialize tray and UI, then exit cleanly after 1.5s.",
+    )
+    return parser.parse_args(argv)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = argv if argv is not None else sys.argv[1:]
-    smoke_test = "--smoke-test" in args
+    parsed = _parse_args(argv)
     enable_dpi_awareness()
-    app = AgyTrayApp(smoke_test=smoke_test)
+    app = AgyTrayApp(smoke_test=parsed.smoke_test, lang=parsed.lang)
     app.run()
     return 0
 

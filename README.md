@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/Language-English-1f6feb?style=flat-square&labelColor=161b22" alt="English" height="24"></a>&nbsp;<a href="README.de.md"><img src="https://img.shields.io/badge/Deutsch-21262d?style=flat-square&labelColor=161b22" alt="Deutsch" height="24"></a>
+</p>
+
 <div align="center">
 
 <img src="./assets/banner.svg" alt="agy-usage-tray — Windows 11 system tray popup for Google Antigravity CLI usage limits" width="100%">
@@ -40,7 +44,7 @@
   </tr>
 </table>
 
-*The popup UI, tooltips and error messages are currently in German; this documentation is in English.*
+*The popup UI, tray menu, tooltips, and error messages support **English and German** automatically based on your Windows system language (override anytime with `--lang en` or `--lang de`).*
 
 <p align="center">
   <img src="./assets/screenshot-popup.png" alt="agy-usage-tray dark-mode usage popup on Windows 11" width="380">
@@ -75,10 +79,17 @@ python -m venv .venv
 ```
 
 Once running, the Antigravity icon appears in the Windows notification area (system tray):
-- **Left-click** the tray icon (or choose *Limits anzeigen / aktualisieren* from the right-click menu) to open the popup and refresh your usage limits.
+- **Left-click** the tray icon (or choose *Show / refresh limits* from the right-click menu) to open the popup and refresh your usage limits.
 - Click **`↻`** in the popup header to trigger a fresh query at any time.
 - Click anywhere outside the popup or press **`Esc`** to dismiss it.
-- Right-click the tray icon and choose **`Beenden`** to exit.
+- Right-click the tray icon and choose **`Quit`** to exit.
+
+To override the automatic system language detection, pass `--lang en` or `--lang de`:
+
+```powershell
+.\.venv\Scripts\pythonw.exe .\agy_tray.pyw --lang en
+.\.venv\Scripts\pythonw.exe .\agy_tray.pyw --lang de
+```
 
 To verify the tray and tkinter initialization without leaving the app running, pass `--smoke-test` (exits cleanly after 1.5 s):
 
@@ -124,8 +135,8 @@ To start `agy-usage-tray` automatically when you sign in to Windows:
 
 | Symptom | Cause & Fix |
 | :--- | :--- |
-| Popup says `Die ausführbare Datei 'agy' wurde nicht im PATH ... gefunden` | Make sure `agy` is installed and available in `PATH` or at `%LOCALAPPDATA%\agy\bin\agy.exe`. |
-| Popup shows `agy usage --json fehlgeschlagen` | Run `agy usage --json` once in a terminal to verify you are signed in and the CLI returns valid JSON. |
+| Popup says `Executable 'agy' was not found in PATH ...` | Make sure `agy` is installed and available in `PATH` or at `%LOCALAPPDATA%\agy\bin\agy.exe`. |
+| Popup shows `` `agy usage --json` failed `` | Run `agy usage --json` once in a terminal to verify you are signed in and the CLI returns valid JSON. |
 | Tray icon is hidden in the overflow menu (`^`) | Drag the icon from the Windows taskbar overflow menu directly onto the taskbar, or pin it under *Settings → Personalization → Taskbar → Other system tray icons*. |
 | App exits immediately when started with `pythonw.exe` | Run `.\.venv\Scripts\python.exe .\agy_tray.pyw` in PowerShell to see any Python traceback (usually missing `pystray` or `Pillow` in the active environment). |
 

@@ -1,5 +1,5 @@
-<p align="center">
-  <a href="README.md"><img src="https://img.shields.io/badge/Sprache-English-21262d?style=flat-square&labelColor=161b22" alt="English" height="24"></a>&nbsp;<a href="README.de.md"><img src="https://img.shields.io/badge/Deutsch-1f6feb?style=flat-square&labelColor=161b22" alt="Deutsch" height="24"></a>
+<p align="right">
+  <a href="README.md"><img src="./assets/lang-en.svg" alt="English" width="88" height="26"></a>&nbsp;<a href="README.de.md"><img src="./assets/lang-de-active.svg" alt="Deutsch" width="92" height="26"></a>
 </p>
 
 <div align="center">

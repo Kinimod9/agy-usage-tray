@@ -140,7 +140,7 @@ To start `agy-usage-tray` automatically when you sign in to Windows:
 
 ## About
 
-Written with the help of an AI assistant (Gemini by Google / Antigravity). Not affiliated with Google; product names are only used to describe compatibility.
+Built by [Kinimod9](https://github.com/Kinimod9) with the help of **Gemini Code Assist** (Google / Antigravity). Not affiliated with Google; product names are only used to describe compatibility.
 
 ## License
 
